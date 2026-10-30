@@ -7,6 +7,12 @@ APP_PATH="${APP_PATH:A}"
 SIGNING_IDENTITY="${TOOLS_SIGNING_IDENTITY:-Apple Development}"
 STAGED_APP="$BUILD_DIR/packaging.noindex/Tools.app"
 
+if ! /usr/bin/security find-identity -v -p codesigning | /usr/bin/grep -qF "$SIGNING_IDENTITY"; then
+    echo "Нет сертификата подписи «$SIGNING_IDENTITY»." >&2
+    echo "Откройте Xcode → Settings → Accounts, добавьте Apple ID и нажмите Manage Certificates → + → Apple Development." >&2
+    exit 1
+fi
+
 swift build --package-path "$PROJECT_DIR" --scratch-path "$BUILD_DIR" -c release
 BIN_DIR=$(swift build --package-path "$PROJECT_DIR" --scratch-path "$BUILD_DIR" -c release --show-bin-path)
 

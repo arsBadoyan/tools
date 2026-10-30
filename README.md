@@ -35,6 +35,19 @@ swift test      # тесты ClipboardKit, SleepKit и UI-логики
 
 `build.sh` сам закрывает запущенный Tools и открывает его заново после установки. Служба перезапускается с новым бинарником в течение 30 секунд.
 
+## Установка на другой Mac
+
+Нужны macOS 14+, полный Xcode (не только Command Line Tools — тестам нужен XCTest) и сертификат Apple Development:
+Xcode → Settings → Accounts → Apple ID → Manage Certificates → + → Apple Development. Подойдёт бесплатный Apple ID.
+
+```
+git clone <url репозитория> ~/Tools
+cd ~/Tools && swift test && ./build.sh && open /Applications/Tools.app
+```
+
+При первом запуске разрешите фоновый объект Tools (Системные настройки → Основные → Объекты входа) и запись экрана для скриншотов.
+История буфера на каждом Mac своя: она хранится локально и в репозиторий не попадает.
+
 ## Структура
 
 ```
