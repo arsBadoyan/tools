@@ -120,7 +120,7 @@ private struct ClipboardSettings: View {
         Toggle("Записывать историю", isOn: $model.monitoring)
         LabeledContent("История и поиск", value: "⌘⇧V")
         LabeledContent("Скриншот области", value: "⌘⇧2")
-        LabeledContent("Распознать текст на скриншоте", value: "⌘⇧C")
+        LabeledContent("Распознать текст (в режиме скриншота)", value: "⌘⇧C")
         HStack {
             Button("Открыть папку истории") { NSWorkspace.shared.open(model.repository.directory) }
             Spacer()

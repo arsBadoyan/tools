@@ -25,9 +25,19 @@ cp "$PROJECT_DIR/Resources/LaunchDaemons/app.local.Tools.SleepHelper.plist" "$ST
 /usr/bin/codesign --force --sign "$SIGNING_IDENTITY" "$STAGED_APP"
 /usr/bin/codesign --verify --strict "$STAGED_APP"
 
+# A running executable must not be replaced in place: quit Tools, install, then start it again.
+WAS_RUNNING=0
 if /usr/bin/pgrep -fx "$APP_PATH/Contents/MacOS/Tools" >/dev/null; then
-    echo "Закройте Tools и повторите build.sh. Нельзя заменять работающий исполняемый файл." >&2
-    exit 1
+    WAS_RUNNING=1
+    /usr/bin/pkill -TERM -fx "$APP_PATH/Contents/MacOS/Tools" || true
+    for _ in {1..50}; do
+        /usr/bin/pgrep -fx "$APP_PATH/Contents/MacOS/Tools" >/dev/null || break
+        sleep 0.1
+    done
+    if /usr/bin/pgrep -fx "$APP_PATH/Contents/MacOS/Tools" >/dev/null; then
+        echo "Tools не завершился за 5 секунд. Закройте его и повторите build.sh." >&2
+        exit 1
+    fi
 fi
 # The helper keeps running under launchd: unlink its old binary instead of overwriting it in place.
 # It notices the new file within 30 seconds and restarts itself.
@@ -35,3 +45,4 @@ rm -f "$APP_PATH/Contents/MacOS/SleepHelper"
 /usr/bin/ditto "$STAGED_APP" "$APP_PATH"
 /usr/bin/codesign --verify --strict "$APP_PATH"
 echo "Готово: $APP_PATH"
+if (( WAS_RUNNING )); then /usr/bin/open "$APP_PATH"; fi

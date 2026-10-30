@@ -278,10 +278,7 @@ public actor HistoryRepository {
     }
 
     private static func decode(_ data: Data) throws -> [HistoryEntry] {
-        let decoder = JSONDecoder()
-        if let manifest = try? decoder.decode(Manifest.self, from: data) { return manifest.entries }
-        // 0.1.0 wrote a bare array without a version wrapper.
-        return try decoder.decode([Lenient<HistoryEntry>].self, from: data).compactMap(\.value)
+        try JSONDecoder().decode(Manifest.self, from: data).entries
     }
 
     private static func hash(_ data: Data, kind: String) -> String {

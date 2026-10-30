@@ -10,7 +10,14 @@ enum Helper {
     static let logger = Logger(subsystem: "app.local.Tools.SleepHelper", category: "reconcile")
     /// Remembers which repeating wake event this helper set, so it never cancels events it did not create.
     static let stateURL = URL(fileURLWithPath: "/Library/Application Support/Tools/sleep-helper-wake")
-    static let executablePath = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
+    /// launchd starts a BundleProgram with a relative argv[0], so ask the kernel for the absolute path.
+    static let executablePath: String = {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        guard proc_pidpath(getpid(), &buffer, UInt32(buffer.count)) > 0 else {
+            return URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
+        }
+        return String(cString: buffer)
+    }()
     static let executableDate = modificationDate(of: executablePath)
 
     static var rootPort: io_connect_t = 0
@@ -21,12 +28,32 @@ enum Helper {
         NSTimeZone.resetSystemTimeZone()
         let now = Date()
         let config = SleepConfigStore.load()
-        let keepAwake = SleepPolicy.shouldKeepAwake(config, at: now)
-        if PowerSettings.isSleepDisabled() != keepAwake {
+        let keepAwake = SleepPolicy.shouldKeepAwake(config, at: now, leadMinutes: SleepPolicy.wakeLeadMinutes)
+        let wasDisabled = PowerSettings.isSleepDisabled()
+        if wasDisabled != keepAwake {
             let result = PowerSettings.run(["-a", "disablesleep", keepAwake ? "1" : "0"])
             logger.log("\(reason, privacy: .public): disablesleep \(keepAwake ? 1 : 0) → status \(result.status)")
+            if wasDisabled == true, !keepAwake, result.status == 0 { sleepIfLidClosed() }
         }
         applyWakeEvent(config.schedule.enabled ? config.schedule.awakeFrom.minuteBefore.label : nil)
+    }
+
+    /// Clearing `disablesleep` with the lid already closed does not sleep the Mac by itself:
+    /// the lid is only checked when it closes. Sleep now, but only when the system reports that
+    /// a closed lid causes sleep, so clamshell mode with an external display is left alone.
+    static func sleepIfLidClosed() {
+        guard rootDomainFlag("AppleClamshellState"), rootDomainFlag("AppleClamshellCausesSleep") else { return }
+        let result = PowerSettings.run(["sleepnow"])
+        logger.log("lid closed after window: sleepnow → status \(result.status)")
+    }
+
+    static func rootDomainFlag(_ key: String) -> Bool {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard service != 0 else { return false }
+        defer { IOObjectRelease(service) }
+        let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue()
+        return (value as? Bool) ?? false
     }
 
     /// Wakes the Mac one minute before the awake window starts.

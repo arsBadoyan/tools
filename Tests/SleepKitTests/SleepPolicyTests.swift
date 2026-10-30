@@ -29,6 +29,18 @@ final class SleepPolicyTests: XCTestCase {
         XCTAssertFalse(SleepPolicy.isInsideWindow(night, at: at(21, 59), calendar: calendar))
     }
 
+    func testLeadOpensWindowAtScheduledWake() {
+        XCTAssertTrue(SleepPolicy.isInsideWindow(day, at: at(8, 59), leadMinutes: 1, calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(day, at: at(8, 58), leadMinutes: 1, calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(day, at: at(21), leadMinutes: 1, calendar: calendar))
+        let midnight = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 0, minute: 0), awakeTo: ClockTime(hour: 6, minute: 0))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(midnight, at: at(23, 59), leadMinutes: 1, calendar: calendar))
+        let always = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 9, minute: 0), awakeTo: ClockTime(hour: 9, minute: 0))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(always, at: at(15), leadMinutes: 1, calendar: calendar))
+        let manualSleep = SleepConfig(schedule: day, manual: SleepOverride(keepAwake: false, until: at(9)))
+        XCTAssertFalse(SleepPolicy.shouldKeepAwake(manualSleep, at: at(8, 59), leadMinutes: 1, calendar: calendar))
+    }
+
     func testDisabledScheduleSleepsNormally() {
         var schedule = day
         schedule.enabled = false
@@ -80,5 +92,19 @@ final class SleepPolicyTests: XCTestCase {
         let config = SleepConfig(schedule: day, manual: SleepOverride(keepAwake: true, until: at(23)))
         try SleepConfigStore.save(config, to: url)
         XCTAssertEqual(SleepConfigStore.load(from: url), config)
+    }
+
+    func testOutOfRangeTimeIsClampedOnDecode() throws {
+        let json = #"{"hour": 99, "minute": -5}"#
+        let time = try JSONDecoder().decode(ClockTime.self, from: Data(json.utf8))
+        XCTAssertEqual(time, ClockTime(hour: 23, minute: 0))
+    }
+
+    func testWritableConfigIsIgnored() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ToolsSleep-\(UUID())/sleep.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try SleepConfigStore.save(SleepConfig(schedule: day), to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: url.path)
+        XCTAssertEqual(SleepConfigStore.load(from: url), SleepConfig())
     }
 }

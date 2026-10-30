@@ -2,17 +2,27 @@ import Foundation
 
 /// Pure decision logic shared by the menu bar app and the root helper.
 public enum SleepPolicy {
+    /// Minutes before the window start at which the helper's repeating wake event fires.
+    public static let wakeLeadMinutes = 1
+
     /// Whether sleep must be disabled right now.
-    public static func shouldKeepAwake(_ config: SleepConfig, at now: Date, calendar: Calendar = .current) -> Bool {
+    /// `leadMinutes` opens the window early: the helper uses it so the Mac, woken one minute
+    /// before the window, does not fall back asleep with a closed lid before the window starts.
+    public static func shouldKeepAwake(_ config: SleepConfig, at now: Date, leadMinutes: Int = 0,
+                                       calendar: Calendar = .current) -> Bool {
         if let manual = config.manual, manual.isActive(at: now) { return manual.keepAwake }
         guard config.schedule.enabled else { return false }
-        return isInsideWindow(config.schedule, at: now, calendar: calendar)
+        return isInsideWindow(config.schedule, at: now, leadMinutes: leadMinutes, calendar: calendar)
     }
 
-    public static func isInsideWindow(_ schedule: SleepSchedule, at now: Date, calendar: Calendar = .current) -> Bool {
+    public static func isInsideWindow(_ schedule: SleepSchedule, at now: Date, leadMinutes: Int = 0,
+                                      calendar: Calendar = .current) -> Bool {
         let parts = calendar.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-        let from = schedule.awakeFrom.minuteOfDay, to = schedule.awakeTo.minuteOfDay
+        let day = 24 * 60
+        if schedule.awakeFrom == schedule.awakeTo { return true }
+        let from = (schedule.awakeFrom.minuteOfDay - leadMinutes % day + day) % day
+        let to = schedule.awakeTo.minuteOfDay
         if from == to { return true }
         if from < to { return minute >= from && minute < to }
         return minute >= from || minute < to

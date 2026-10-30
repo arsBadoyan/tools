@@ -21,7 +21,7 @@ final class HistoryModel: ObservableObject {
     }
 
     enum ContentFilter: String, CaseIterable {
-        case all = "All", text = "Text", image = "Photos"
+        case all = "Все", text = "Текст", image = "Фото"
         func accepts(_ entry: HistoryEntry) -> Bool {
             switch self {
             case .all: return true
@@ -66,7 +66,7 @@ final class HistoryModel: ObservableObject {
     func start() {
         Task { [self] in
             do { entries = try await repository.load() }
-            catch { self.error = "Не удалось открыть историю: \(error.localizedDescription). Очистите историю в меню шестерёнки, чтобы начать заново." }
+            catch { self.error = "Не удалось открыть историю: \(error.localizedDescription). Очистите историю в меню «…» внизу списка, чтобы начать заново." }
             isLoading = false
             captureCurrentPasteboard()
             timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in

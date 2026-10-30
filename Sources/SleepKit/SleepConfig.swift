@@ -10,6 +10,13 @@ public struct ClockTime: Codable, Equatable, Hashable, Sendable {
         self.minute = min(max(minute, 0), 59)
     }
 
+    /// Decoding goes through `init(hour:minute:)` so a hand-edited config cannot carry an out-of-range time.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(hour: try container.decode(Int.self, forKey: .hour),
+                  minute: try container.decode(Int.self, forKey: .minute))
+    }
+
     public var minuteOfDay: Int { hour * 60 + minute }
     public var label: String { String(format: "%02d:%02d", hour, minute) }
 
@@ -66,7 +73,7 @@ public enum SleepConfigStore {
     public static let url = directory.appendingPathComponent("sleep.json")
 
     public static func load(from url: URL = url) -> SleepConfig {
-        guard let data = try? Data(contentsOf: url),
+        guard isProtected(url), let data = try? Data(contentsOf: url),
               let config = try? decoder.decode(SleepConfig.self, from: data) else { return SleepConfig() }
         return config
     }
@@ -75,9 +82,20 @@ public enum SleepConfigStore {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o755])
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
         let data = try encoder.encode(config)
         try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+    }
+
+    /// The root helper acts on this file, so it is ignored when the file or its folder is writable
+    /// by anyone but the owner, or when either is a symlink. Settings then fall back to normal sleep.
+    static func isProtected(_ url: URL) -> Bool {
+        [url.deletingLastPathComponent().path, url.path].allSatisfy { path in
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return false }
+            return (info.st_mode & S_IFMT) != S_IFLNK && (info.st_mode & (S_IWGRP | S_IWOTH)) == 0
+        }
     }
 
     private static var encoder: JSONEncoder {

@@ -51,11 +51,19 @@ final class SleepModel: ObservableObject {
     @Published private(set) var serviceStatus: SMAppService.Status = .notRegistered
     @Published var error: String?
 
+    private var reading = false
+
     func refresh() {
         config = SleepConfigStore.load()
-        let disabled = PowerSettings.isSleepDisabled()
-        if disabled != sleepDisabled { sleepDisabled = disabled }
         serviceStatus = service.status
+        // pmset is a subprocess: read it off the main thread so the popover and menu never wait on it.
+        guard !reading else { return }
+        reading = true
+        Task {
+            let disabled = await Task.detached(priority: .userInitiated) { PowerSettings.isSleepDisabled() }.value
+            reading = false
+            if disabled != sleepDisabled { sleepDisabled = disabled }
+        }
     }
 
     func registerServiceIfNeeded() {
@@ -71,7 +79,8 @@ final class SleepModel: ObservableObject {
         let now = Date()
         var line = sleepDisabled ? "Не засыпает" : "Обычный режим сна"
         if let until = currentUntil(at: now) { line += " до \(Self.format(until, now: now))" }
-        if serviceStatus == .enabled, sleepDisabled != desiredAwake { line += " · применяю…" }
+        let applied = SleepPolicy.shouldKeepAwake(config, at: now, leadMinutes: SleepPolicy.wakeLeadMinutes)
+        if serviceStatus == .enabled, sleepDisabled != applied { line += " · применяю…" }
         return line
     }
 

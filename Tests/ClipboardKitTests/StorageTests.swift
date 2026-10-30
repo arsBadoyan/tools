@@ -120,8 +120,8 @@ final class StorageTests: XCTestCase {
     func testManifestWrittenBeforePinningStillLoads() async throws {
         let id = UUID()
         let legacy = """
-        [{"id":"\(id.uuidString)","kind":"text","createdAt":760000000,"source":"Editor",\
-        "text":"старое","byteCount":12,"fingerprint":"text:abc"}]
+        {"version":2,"entries":[{"id":"\(id.uuidString)","kind":"text","createdAt":760000000,"source":"Editor",\
+        "text":"старое","byteCount":12,"fingerprint":"text:abc"}]}
         """
         try Data(legacy.utf8).write(to: manifest)
         let entries = try await HistoryRepository(directory: directory).load()
