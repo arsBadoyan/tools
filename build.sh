@@ -13,8 +13,11 @@ if ! /usr/bin/security find-identity -v -p codesigning | /usr/bin/grep -qF "$SIG
     exit 1
 fi
 
-swift build --package-path "$PROJECT_DIR" --scratch-path "$BUILD_DIR" -c release
-BIN_DIR=$(swift build --package-path "$PROJECT_DIR" --scratch-path "$BUILD_DIR" -c release --show-bin-path)
+# TOOLS_UNIVERSAL=1 builds for both Apple Silicon and Intel (release.sh uses it).
+SWIFT_ARGS=(--package-path "$PROJECT_DIR" --scratch-path "$BUILD_DIR" -c release)
+if [[ "${TOOLS_UNIVERSAL:-0}" == 1 ]]; then SWIFT_ARGS+=(--arch arm64 --arch x86_64); fi
+swift build "${SWIFT_ARGS[@]}"
+BIN_DIR=$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)
 
 rm -rf "$STAGED_APP"
 mkdir -p "$STAGED_APP/Contents/MacOS" "$STAGED_APP/Contents/Resources" "$STAGED_APP/Contents/Library/LaunchDaemons"

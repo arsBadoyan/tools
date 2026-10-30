@@ -30,6 +30,7 @@
 
 ```
 ./build.sh      # собирает, подписывает сертификатом Apple Development и кладёт в /Applications/Tools.app
+./release.sh    # универсальная сборка → GitHub Release
 swift test      # тесты ClipboardKit, SleepKit и UI-логики
 ```
 
@@ -37,16 +38,40 @@ swift test      # тесты ClipboardKit, SleepKit и UI-логики
 
 ## Установка на другой Mac
 
-Нужны macOS 14+, полный Xcode (не только Command Line Tools — тестам нужен XCTest) и сертификат Apple Development:
+### Готовая сборка (без Xcode)
+
+Нужны macOS 14+ и `gh`, залогиненный в аккаунт с доступом к репозиторию (`brew install gh && gh auth login`).
+Сборка универсальная: Apple Silicon и Intel.
+
+```
+pkill -x Tools; gh release download -R arsBadoyan/tools -p Tools.zip -D /tmp --clobber
+rm -f /Applications/Tools.app/Contents/MacOS/SleepHelper
+ditto -x -k /tmp/Tools.zip /Applications && open /Applications/Tools.app
+```
+
+Той же командой ставится обновление: старый бинарник службы удаляется, а не перезаписывается, — работающая служба сама перезапустится на новом в течение 30 секунд.
+`gh` не ставит карантин, поэтому Gatekeeper не мешает. Если скачали zip через браузер, macOS откажется открывать ненотаризованное приложение — снимите карантин:
+`xattr -dr com.apple.quarantine /Applications/Tools.app`.
+
+### Сборка из исходников
+
+Нужны полный Xcode (не только Command Line Tools — тестам нужен XCTest) и сертификат Apple Development:
 Xcode → Settings → Accounts → Apple ID → Manage Certificates → + → Apple Development. Подойдёт бесплатный Apple ID.
 
 ```
-git clone <url репозитория> ~/Tools
+git clone https://github.com/arsBadoyan/tools.git ~/Tools
 cd ~/Tools && swift test && ./build.sh && open /Applications/Tools.app
 ```
 
-При первом запуске разрешите фоновый объект Tools (Системные настройки → Основные → Объекты входа) и запись экрана для скриншотов.
+### После установки
+
+Разрешите фоновый объект Tools (Системные настройки → Основные → Объекты входа) и запись экрана для скриншотов.
 История буфера на каждом Mac своя: она хранится локально и в репозиторий не попадает.
+
+## Выпуск релиза
+
+Поднимите `CFBundleShortVersionString` в `Resources/Info.plist`, закоммитьте и запустите `./release.sh`:
+он прогонит тесты, соберёт универсальный `Tools.app`, запушит ветку и опубликует `Tools.zip` в релизе `v<версия>`.
 
 ## Структура
 
