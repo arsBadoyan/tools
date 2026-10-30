@@ -1,0 +1,84 @@
+import XCTest
+@testable import SleepKit
+
+final class SleepPolicyTests: XCTestCase {
+    private var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Yerevan")!
+        return calendar
+    }()
+
+    private func at(_ hour: Int, _ minute: Int = 0, day: Int = 30) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 10, day: day, hour: hour, minute: minute))!
+    }
+
+    private let day = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 9, minute: 0), awakeTo: ClockTime(hour: 21, minute: 0))
+    private let night = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 22, minute: 0), awakeTo: ClockTime(hour: 6, minute: 0))
+
+    func testDayWindow() {
+        XCTAssertFalse(SleepPolicy.isInsideWindow(day, at: at(8, 59), calendar: calendar))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(day, at: at(9), calendar: calendar))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(day, at: at(20, 59), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(day, at: at(21), calendar: calendar))
+    }
+
+    func testWindowAcrossMidnight() {
+        XCTAssertTrue(SleepPolicy.isInsideWindow(night, at: at(23), calendar: calendar))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(night, at: at(5, 59), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(night, at: at(6), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(night, at: at(21, 59), calendar: calendar))
+    }
+
+    func testDisabledScheduleSleepsNormally() {
+        var schedule = day
+        schedule.enabled = false
+        XCTAssertFalse(SleepPolicy.shouldKeepAwake(SleepConfig(schedule: schedule), at: at(12), calendar: calendar))
+        XCTAssertNil(SleepPolicy.nextBoundary(schedule, after: at(12), calendar: calendar))
+    }
+
+    func testOverrideWinsUntilItExpires() {
+        let config = SleepConfig(schedule: day, manual: SleepOverride(keepAwake: true, until: at(23)))
+        XCTAssertTrue(SleepPolicy.shouldKeepAwake(config, at: at(22), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.shouldKeepAwake(config, at: at(23), calendar: calendar))
+    }
+
+    func testIndefiniteOverrideWithoutSchedule() {
+        let config = SleepConfig(manual: SleepOverride(keepAwake: true, until: nil))
+        XCTAssertTrue(SleepPolicy.shouldKeepAwake(config, at: at(3), calendar: calendar))
+    }
+
+    func testManualToggleLastsUntilNextBoundary() {
+        let config = SleepConfig(schedule: day)
+        let manual = SleepPolicy.manualOverride(keepAwake: false, config: config, at: at(12), calendar: calendar)
+        XCTAssertEqual(manual.until, at(21))
+        let evening = SleepPolicy.manualOverride(keepAwake: true, config: config, at: at(22), calendar: calendar)
+        XCTAssertEqual(evening.until, at(9, day: 31))
+    }
+
+    func testNormalizedDropsExpiredAndPointlessOverrides() {
+        let expired = SleepConfig(schedule: day, manual: SleepOverride(keepAwake: true, until: at(10)))
+        XCTAssertNil(SleepPolicy.normalized(expired, at: at(11)).manual)
+        let pointless = SleepConfig(manual: SleepOverride(keepAwake: false, until: nil))
+        XCTAssertNil(SleepPolicy.normalized(pointless, at: at(11)).manual)
+    }
+
+    func testMinuteBeforeWrapsMidnight() {
+        XCTAssertEqual(ClockTime(hour: 9, minute: 0).minuteBefore.label, "08:59")
+        XCTAssertEqual(ClockTime(hour: 0, minute: 0).minuteBefore.label, "23:59")
+    }
+
+    func testParseSleepDisabled() {
+        let output = "System-wide power settings:\n SleepDisabled\t\t1\nCurrently in use:\n standby              1\n"
+        XCTAssertEqual(PowerSettings.parseSleepDisabled(output), true)
+        XCTAssertEqual(PowerSettings.parseSleepDisabled(" SleepDisabled  0\n"), false)
+        XCTAssertNil(PowerSettings.parseSleepDisabled("Currently in use:\n sleep 1\n"))
+    }
+
+    func testConfigRoundTrip() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ToolsSleep-\(UUID())/sleep.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let config = SleepConfig(schedule: day, manual: SleepOverride(keepAwake: true, until: at(23)))
+        try SleepConfigStore.save(config, to: url)
+        XCTAssertEqual(SleepConfigStore.load(from: url), config)
+    }
+}
