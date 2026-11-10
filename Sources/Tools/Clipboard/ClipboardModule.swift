@@ -76,8 +76,6 @@ final class ClipboardModule: NSObject, ToolModule {
         AnyView(HistoryView(model: model, takeScreenshot: { [weak self] in self?.takeScreenshot() }))
     }
 
-    func makeTileStatus() -> AnyView { AnyView(ClipboardTileStatus(model: model)) }
-
     func makeSettings() -> AnyView? { AnyView(ClipboardSettings(model: model)) }
 
     func quickMenuItems() -> [NSMenuItem] {
@@ -107,15 +105,9 @@ final class ClipboardModule: NSObject, ToolModule {
     }
 }
 
-private struct ClipboardTileStatus: View {
-    @ObservedObject var model: HistoryModel
-    var body: some View {
-        Text(model.monitoring ? "\(model.entries.count) записей" : "История на паузе")
-    }
-}
-
 private struct ClipboardSettings: View {
     @ObservedObject var model: HistoryModel
+    @State private var confirmClear = false
     var body: some View {
         Toggle("Записывать историю", isOn: $model.monitoring)
         LabeledContent("История и поиск", value: "⌘⇧V")
@@ -124,6 +116,11 @@ private struct ClipboardSettings: View {
         HStack {
             Button("Открыть папку истории") { NSWorkspace.shared.open(model.repository.directory) }
             Spacer()
+            Button("Очистить историю…", role: .destructive) { confirmClear = true }
         }
+        .alert("Очистить всю историю?", isPresented: $confirmClear) {
+            Button("Отмена", role: .cancel) { }
+            Button("Очистить", role: .destructive) { model.clear() }
+        } message: { Text("Сохранённые тексты и картинки будут удалены с этого Mac, включая закреплённые.") }
     }
 }

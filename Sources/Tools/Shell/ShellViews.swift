@@ -2,87 +2,52 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
+/// The panel always shows one module page. The first module is the home page;
+/// the others are reached from the menu in the top right corner.
 struct RootView: View {
     @ObservedObject var state: ShellState
     let modules: [ToolModule]
     let open: (String?) -> Void
     let openSettings: () -> Void
 
+    private var current: ToolModule? {
+        modules.first { $0.id == state.page } ?? modules.first
+    }
+
     var body: some View {
-        if let page = state.page, let module = modules.first(where: { $0.id == page }) {
+        if let module = current {
             VStack(spacing: 0) {
                 ZStack {
                     Label(module.title, systemImage: module.symbol).font(.headline)
                     HStack {
-                        Button { open(nil) } label: { Label("Tools", systemImage: "chevron.left") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                        if let home = modules.first, home !== module {
+                            Button { open(nil) } label: { Label(home.title, systemImage: "chevron.left") }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        settingsButton
+                        toolsMenu(current: module)
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 Divider()
                 module.makePage()
             }
-        } else {
-            HomeView(modules: modules, open: open, settingsButton: AnyView(settingsButton))
         }
     }
 
-    private var settingsButton: some View {
-        Button(action: openSettings) { Image(systemName: "gearshape") }
-            .buttonStyle(.plain).foregroundStyle(.secondary).help("Настройки Tools")
-    }
-}
-
-private struct HomeView: View {
-    let modules: [ToolModule]
-    let open: (String?) -> Void
-    let settingsButton: AnyView
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Tools").font(.headline)
-                Spacer()
-                settingsButton
-            }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(modules.indices, id: \.self) { index in
-                    Tile(module: modules[index]) { open(modules[index].id) }
+    private func toolsMenu(current: ToolModule) -> some View {
+        Menu {
+            ForEach(modules.indices, id: \.self) { index in
+                let module = modules[index]
+                if module !== current {
+                    Button { open(module.id) } label: { Label(module.title, systemImage: module.symbol) }
                 }
             }
-        }
-        .padding(14)
-        .frame(width: 320)
-    }
-}
-
-private struct Tile: View {
-    let module: ToolModule
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: module.symbol)
-                    .font(.system(size: 22, weight: .medium))
-                    .frame(width: 48, height: 48)
-                    .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(Color.accentColor)
-                Text(module.title).font(.system(size: 13, weight: .semibold))
-                module.makeTileStatus()
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2).multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity, minHeight: 128)
-            .padding(8)
-            .background(Color.primary.opacity(hovered ? 0.09 : 0.05), in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
+            Divider()
+            Button("Настройки…", action: openSettings)
+        } label: { Image(systemName: "square.grid.2x2") }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Другие инструменты и настройки")
     }
 }
 
@@ -117,7 +82,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 520)
+        .frame(width: 460, height: 600)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

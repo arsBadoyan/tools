@@ -8,7 +8,6 @@ import ClipboardKit
 struct HistoryView: View {
     @ObservedObject var model: HistoryModel
     let takeScreenshot: () -> Void
-    @State private var confirmClear = false
     @AppStorage("hasRestoredOnce") private var hasRestoredOnce = false
 
     /// ⌘0…⌘9 follow the visible order, so pinned clips get the first digits.
@@ -62,10 +61,6 @@ struct HistoryView: View {
         }
         .frame(width: 420, height: 520)
         .onChange(of: model.filter) { _, _ in model.selection = nil }
-        .alert("Очистить всю историю?", isPresented: $confirmClear) {
-            Button("Отмена", role: .cancel) { }
-            Button("Очистить", role: .destructive) { model.clear() }
-        } message: { Text("Сохранённые тексты и картинки будут удалены с этого Mac, включая закреплённые.") }
     }
 
     @ViewBuilder private var list: some View {
@@ -140,13 +135,6 @@ struct HistoryView: View {
             Spacer()
             Text(model.monitoring ? "\(model.entries.count) записей" : "На паузе")
                 .font(.caption).foregroundStyle(.secondary)
-            Menu {
-                Toggle("Записывать историю", isOn: $model.monitoring)
-                Divider()
-                Button("Открыть папку истории") { NSWorkspace.shared.open(model.repository.directory) }
-                Button("Очистить историю…", role: .destructive) { confirmClear = true }
-            } label: { Image(systemName: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).frame(width: 24).help("История")
         }.font(.system(size: 12)).padding(.horizontal, 16).padding(.vertical, 12)
     }
 }
@@ -206,14 +194,14 @@ private struct ClipRow: View {
             hovered = inside
             updatePreview()
         }
-        .popover(isPresented: $showPreview, arrowEdge: .trailing) {
+        .background(HoverPreview(isPresented: $showPreview) {
             preview
                 .onHover { inside in
                     previewHovered = inside
                     updatePreview()
                 }
                 .onDisappear { previewHovered = false }
-        }
+        })
         .onDisappear {
             hoverTask?.cancel()
             showPreview = false
@@ -265,6 +253,55 @@ private struct ClipRow: View {
             guard !Task.isCancelled else { return }
             showPreview = shouldShow
         }
+    }
+}
+
+/// A preview popover that never swallows clicks. SwiftUI's `.popover` is transient:
+/// while it is open, the first click outside it only closes it, so clicking the row
+/// under a freshly shown preview did nothing. This one is closed only by the code.
+private struct HoverPreview<Content: View>: NSViewRepresentable {
+    @Binding var isPresented: Bool
+    @ViewBuilder let content: () -> Content
+
+    final class Coordinator {
+        let popover: NSPopover = {
+            let popover = NSPopover()
+            popover.behavior = .applicationDefined
+            popover.animates = false
+            return popover
+        }()
+        let hosting = NSHostingController(rootView: AnyView(EmptyView()))
+        private var observer: NSObjectProtocol?
+        init() {
+            hosting.sizingOptions = [.preferredContentSize]
+            popover.contentViewController = hosting
+            // Close together with the Tools panel itself.
+            observer = NotificationCenter.default.addObserver(
+                forName: MenuBarShell.willHideNotification, object: nil, queue: .main
+            ) { [weak popover] _ in
+                MainActor.assumeIsolated { popover?.close() }
+            }
+        }
+        deinit { observer.map(NotificationCenter.default.removeObserver) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let popover = context.coordinator.popover
+        if isPresented {
+            context.coordinator.hosting.rootView = AnyView(content())
+            if !popover.isShown, view.window != nil {
+                popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxX)
+            }
+        } else if popover.isShown {
+            popover.close()
+        }
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        coordinator.popover.close()
     }
 }
 

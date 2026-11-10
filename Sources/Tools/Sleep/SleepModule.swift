@@ -29,7 +29,6 @@ final class SleepModule: NSObject, ToolModule {
     func stop() { refreshTimer?.invalidate() }
     func willShow() { model.refresh() }
     func makePage() -> AnyView { AnyView(SleepView(model: model)) }
-    func makeTileStatus() -> AnyView { AnyView(SleepTileStatus(model: model)) }
     func makeSettings() -> AnyView? { AnyView(SleepSettings(model: model)) }
 
     func quickMenuItems() -> [NSMenuItem] {
@@ -148,11 +147,6 @@ final class SleepModel: ObservableObject {
     }
 
     func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
-}
-
-private struct SleepTileStatus: View {
-    @ObservedObject var model: SleepModel
-    var body: some View { Text(model.statusLine) }
 }
 
 private struct SleepView: View {

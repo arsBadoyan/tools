@@ -12,8 +12,9 @@ enum ToolsMain {
     }
 }
 
-/// One tool inside Tools. It gets a tile on the home panel, a page in the same popover,
-/// and optionally a section in the shared settings window and items in the right-click menu.
+/// One tool inside Tools. It gets a page in the popover (the first module is the home page,
+/// the others are in the top-right menu), and optionally a section in the shared settings
+/// window and items in the right-click menu.
 /// A new tool is a type conforming to this protocol plus one line in `AppDelegate.modules`.
 @MainActor
 protocol ToolModule: AnyObject {
@@ -25,8 +26,6 @@ protocol ToolModule: AnyObject {
     /// Called each time the module's page is about to appear.
     func willShow()
     func makePage() -> AnyView
-    /// One short line under the tile on the home panel.
-    func makeTileStatus() -> AnyView
     func makeSettings() -> AnyView?
     func quickMenuItems() -> [NSMenuItem]
 }
