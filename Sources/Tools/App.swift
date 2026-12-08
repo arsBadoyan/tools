@@ -40,7 +40,7 @@ extension ToolModule {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shell = MenuBarShell()
-    private let modules: [ToolModule] = [ClipboardModule(), SleepModule()]
+    private let modules: [ToolModule] = [ClipboardModule(), TranslateModule(), SleepModule()]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureMainMenu()

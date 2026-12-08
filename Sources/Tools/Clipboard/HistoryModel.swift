@@ -99,6 +99,13 @@ final class HistoryModel: ObservableObject {
             if pasteboardNeedsPermission != needsPermission { pasteboardNeedsPermission = needsPermission }
         }
         guard board.changeCount != lastChange else { return }
+        // Another module is briefly using the pasteboard (translation reads the selection with ⌘C
+        // and then puts the old contents back): neither of those changes is the user's copy.
+        guard !PasteboardBorrow.isActive else { return }
+        if board.changeCount == PasteboardBorrow.restoredChangeCount {
+            lastChange = board.changeCount
+            return
+        }
         lastChange = board.changeCount
         guard monitoring, !pasteboardDenied else { return }
         let app = NSWorkspace.shared.frontmostApplication

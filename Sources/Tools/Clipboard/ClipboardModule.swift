@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 /// Clipboard history and screenshot-to-clipboard.
@@ -9,7 +10,7 @@ final class ClipboardModule: NSObject, ToolModule {
     let symbol = "paperclip"
 
     private let model = HistoryModel()
-    private let hotKeys = GlobalHotKeys()
+    private var hotKeyIDs: [UInt32] = []
     private let capture = ScreenCaptureController()
     private weak var shell: MenuBarShell?
     private var localKeys: Any?
@@ -20,9 +21,18 @@ final class ClipboardModule: NSObject, ToolModule {
         capture.onCapture = { [weak self] image in self?.model.saveScreenshot(image) }
         capture.onText = { [weak self] text in self?.model.saveRecognizedText(text) }
         capture.onError = { [weak self] message in self?.model.error = message; self?.showHistory() }
-        hotKeys.onHistory = { [weak self] in self?.toggleHistory() }
-        hotKeys.onScreenshot = { [weak self] in self?.takeScreenshot() }
-        let conflicts = hotKeys.register()
+        var conflicts: [String] = []
+        let shortcuts: [(Int, String, () -> Void)] = [
+            (kVK_ANSI_V, "⌘⇧V", { [weak self] in self?.toggleHistory() }),
+            (kVK_ANSI_2, "⌘⇧2", { [weak self] in self?.takeScreenshot() })
+        ]
+        for (key, label, action) in shortcuts {
+            if let id = HotKeyCenter.shared.register(key: key, modifiers: cmdKey | shiftKey, action: action) {
+                hotKeyIDs.append(id)
+            } else {
+                conflicts.append(label)
+            }
+        }
         if !conflicts.isEmpty {
             model.error = "Не удалось включить \(conflicts.joined(separator: ", ")). Возможно, сочетание занято другим приложением. Закройте его и перезапустите Tools. Команды доступны через иконку в меню."
         }
@@ -62,7 +72,8 @@ final class ClipboardModule: NSObject, ToolModule {
     func stop() {
         model.stop()
         capture.finish()
-        hotKeys.unregister()
+        hotKeyIDs.forEach { HotKeyCenter.shared.unregister($0) }
+        hotKeyIDs.removeAll()
         if let localKeys { NSEvent.removeMonitor(localKeys) }
     }
 
