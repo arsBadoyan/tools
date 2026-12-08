@@ -44,21 +44,27 @@ enum SelectionReader {
         }
     }
 
-    /// Asks the frontmost app for its selected text without touching the pasteboard.
-    static func probe() -> SelectionProbe {
+    /// The focused element of the frontmost app; nil when the app does not expose it.
+    private static func focusedElement() -> AXUIElement? {
         guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .none }
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(appElement, 0.3)
         // Electron apps build their accessibility tree only when asked to; other apps ignore this.
         AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return .unknown }
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
         let element = focused as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.3)
+        return element
+    }
 
+    /// Asks the frontmost app for its selected text without touching the pasteboard.
+    static func probe() -> SelectionProbe {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .none }
+        guard let element = focusedElement() else { return .unknown }
         var value: CFTypeRef?
         switch AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &value) {
         case .success:

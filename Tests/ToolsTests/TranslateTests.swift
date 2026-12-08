@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+import Carbon
 @testable import Tools
 
 final class TranslateTests: XCTestCase {
@@ -59,6 +61,22 @@ final class TranslateTests: XCTestCase {
     @MainActor func testAccessibilitySeparatorsBecomeLineBreaks() {
         XCTAssertEqual(SelectionReader.normalized("hi\u{FFFC} there\u{2029}line\u{2028}next\r\nend"),
                        "hi there\n\nline\nnext\nend")
+    }
+
+    func testOnlySelectingKeysCount() throws {
+        func key(_ code: Int, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                           windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                           isARepeat: false, keyCode: UInt16(code)))
+        }
+        XCTAssertTrue(TranslateModule.selectsText(try key(kVK_ANSI_A, .command)))
+        XCTAssertTrue(TranslateModule.selectsText(try key(kVK_RightArrow, [.shift, .function, .numericPad])))
+        XCTAssertTrue(TranslateModule.selectsText(try key(kVK_DownArrow, [.shift, .command])))
+        XCTAssertTrue(TranslateModule.selectsText(try key(kVK_LeftArrow, [.shift, .option])))
+        XCTAssertFalse(TranslateModule.selectsText(try key(kVK_ANSI_A, [])))
+        XCTAssertFalse(TranslateModule.selectsText(try key(kVK_ANSI_A, [.command, .shift])))
+        XCTAssertFalse(TranslateModule.selectsText(try key(kVK_RightArrow, [])))
+        XCTAssertFalse(TranslateModule.selectsText(try key(kVK_RightArrow, [.shift, .control])))
     }
 
     func testShortFragmentsStayEnglishOrRussian() {

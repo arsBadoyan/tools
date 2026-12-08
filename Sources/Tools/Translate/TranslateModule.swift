@@ -124,7 +124,11 @@ final class TranslateModule: ToolModule {
         add(.leftMouseUp) { [weak self] _ in
             Task { @MainActor in self?.mouseUp() }
         }
-        add([.keyDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+        add(.keyDown) { [weak self] event in
+            let selects = Self.selectsText(event)
+            Task { @MainActor in self?.keyDown(selectsText: selects) }
+        }
+        add([.rightMouseDown, .otherMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.dismissBubble() }
         }
         // A trackpad sends zero-length scroll events (phase "may begin", "cancelled") on every touch,
@@ -172,6 +176,32 @@ final class TranslateModule: ToolModule {
             case .none:
                 break
             }
+        }
+    }
+
+    /// ⌘A and Shift with a movement key (arrows, Home, End, Page Up/Down, with or without ⌥ or ⌘).
+    nonisolated static func selectsText(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if flags == .command, event.keyCode == UInt16(kVK_ANSI_A) { return true }
+        let movement: Set<Int> = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
+                                  kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown]
+        return flags.contains(.shift) && !flags.contains(.control) && movement.contains(Int(event.keyCode))
+    }
+
+    /// Any key hides the button. A selecting key asks the app once the keys have been still for a moment,
+    /// so holding ⇧→ does not flash the button on every character. Typing never shows it, even when
+    /// an app selects text by itself (autocompletion in an address bar).
+    private func keyDown(selectsText: Bool) {
+        dismissBubble()
+        guard selectsText, settings.showBubble else { return }
+        pendingCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            let probe = SelectionReader.probe()
+            if case .none = probe { return }
+            let point = NSEvent.mouseLocation
+            if case .text(let text) = probe { self.offerBubble(text: text, at: point) }
+            else { self.offerBubble(text: nil, at: point) }
         }
     }
 
