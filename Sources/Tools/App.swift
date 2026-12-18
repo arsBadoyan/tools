@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureMainMenu()
         shell.install(modules: modules)
         modules.forEach { $0.start(shell: shell) }
+        Updater.shared.start()
     }
 
     /// Text fields in popovers and windows need an Edit menu for ⌘C / ⌘V / ⌘A to work.

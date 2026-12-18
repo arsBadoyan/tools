@@ -56,10 +56,6 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
-    }
-
     var body: some View {
         Form {
             Section("Общие") {
@@ -73,9 +69,9 @@ struct SettingsView: View {
                     Section(modules[index].title) { settings }
                 }
             }
+            Section("Обновления") { UpdateSettings(updater: .shared) }
             Section {
                 HStack {
-                    Text("Tools \(version)").foregroundStyle(.secondary)
                     Spacer()
                     Button("Завершить Tools") { NSApp.terminate(nil) }
                 }

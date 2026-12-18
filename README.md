@@ -43,18 +43,21 @@ swift test      # тесты ClipboardKit, SleepKit и UI-логики
 
 ### Готовая сборка (без Xcode)
 
-Нужны macOS 14+ и `gh`, залогиненный в аккаунт с доступом к репозиторию (`brew install gh && gh auth login`).
-Сборка универсальная: Apple Silicon и Intel.
+Нужна macOS 14+. Сборка универсальная: Apple Silicon и Intel.
 
 ```
-pkill -x Tools; gh release download -R arsBadoyan/tools -p Tools.zip -D /tmp --clobber
+pkill -x Tools; curl -fL https://github.com/arsBadoyan/tools/releases/latest/download/Tools.zip -o /tmp/Tools.zip
 rm -f /Applications/Tools.app/Contents/MacOS/SleepHelper
 ditto -x -k /tmp/Tools.zip /Applications && open /Applications/Tools.app
 ```
 
-Той же командой ставится обновление: старый бинарник службы удаляется, а не перезаписывается, — работающая служба сама перезапустится на новом в течение 30 секунд.
-`gh` не ставит карантин, поэтому Gatekeeper не мешает. Если скачали zip через браузер, macOS откажется открывать ненотаризованное приложение — снимите карантин:
+`curl` не ставит карантин, поэтому Gatekeeper не мешает. Если скачали zip через браузер, macOS откажется открывать ненотаризованное приложение — снимите карантин:
 `xattr -dr com.apple.quarantine /Applications/Tools.app`.
+
+### Обновления
+
+Начиная с 1.4.0 Tools обновляется сам: раз в 6 часов проверяет последний релиз на GitHub, скачивает его и ставит, когда за Mac минуту никто не работает и окна Tools закрыты.
+Ставится только сборка, подписанная той же командой разработчика, что и запущенная. Выключатель и ручная проверка — в настройках, раздел «Обновления». Версии до 1.4.0 обновляются командой выше.
 
 ### Сборка из исходников
 
@@ -74,13 +77,13 @@ cd ~/Tools && swift test && ./build.sh && open /Applications/Tools.app
 ## Выпуск релиза
 
 Поднимите `CFBundleShortVersionString` в `Resources/Info.plist`, закоммитьте и запустите `./release.sh`:
-он прогонит тесты, соберёт универсальный `Tools.app`, запушит ветку и опубликует `Tools.zip` в релизе `v<версия>`.
+он прогонит тесты, соберёт универсальный `Tools.app`, запушит ветку и опубликует `Tools.zip` в релизе `v<версия>`. Остальные Mac подхватят его сами.
 
 ## Структура
 
 ```
 Sources/Tools/          приложение: AppDelegate, протокол ToolModule
-  Shell/                иконка, панель со страницами инструментов, окно настроек
+  Shell/                иконка, панель со страницами инструментов, окно настроек, обновление
   Clipboard/            модуль буфера
   Sleep/                модуль сна
   Translate/            модуль перевода: выделение, кнопка, переводчики
