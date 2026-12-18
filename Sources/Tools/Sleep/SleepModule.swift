@@ -212,9 +212,15 @@ private struct ScheduleEditor: View {
     @State private var enabled = false
     @State private var from = Date()
     @State private var to = Date()
+    @State private var weekdays = SleepSchedule.everyDay
+
+    /// Monday first, as on a Russian calendar; values are `Calendar` weekdays.
+    private static let days: [(weekday: Int, label: String)] = [
+        (2, "Пн"), (3, "Вт"), (4, "Ср"), (5, "Чт"), (6, "Пт"), (7, "Сб"), (1, "Вс"),
+    ]
 
     private var edited: SleepSchedule {
-        SleepSchedule(enabled: enabled, awakeFrom: Self.clock(from), awakeTo: Self.clock(to))
+        SleepSchedule(enabled: enabled, awakeFrom: Self.clock(from), awakeTo: Self.clock(to), weekdays: weekdays)
     }
 
     var body: some View {
@@ -228,6 +234,27 @@ private struct ScheduleEditor: View {
                 Spacer(minLength: 0)
             }
             .disabled(!enabled)
+            HStack(spacing: 4) {
+                ForEach(Self.days, id: \.weekday) { day in
+                    Toggle(day.label, isOn: Binding(
+                        get: { weekdays.contains(day.weekday) },
+                        set: { on in if on { weekdays.insert(day.weekday) } else { weekdays.remove(day.weekday) } }))
+                        .toggleStyle(.button)
+                }
+                Spacer(minLength: 0)
+                Menu("Дни") {
+                    Button("Каждый день") { weekdays = SleepSchedule.everyDay }
+                    Button("Будни") { weekdays = SleepSchedule.workdays }
+                    Button("Выходные") { weekdays = [1, 7] }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .controlSize(.small)
+            .disabled(!enabled)
+            if enabled, weekdays.isEmpty {
+                Text("Не выбран ни один день — расписание не сработает.").font(.caption).foregroundStyle(.orange)
+            }
             if edited != schedule {
                 HStack {
                     Spacer()
@@ -235,7 +262,7 @@ private struct ScheduleEditor: View {
                     Button("Сохранить") { save(edited) }.keyboardShortcut(.defaultAction)
                 }
             }
-            Text("Вне окна Mac спит как обычно и сам просыпается к его началу. Время — по часам этого Mac.")
+            Text("Вне окна и в невыбранные дни Mac спит как обычно и сам просыпается к началу окна. Ночное окно относится к дню, в который начинается. Время — по часам этого Mac.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -247,6 +274,7 @@ private struct ScheduleEditor: View {
         enabled = schedule.enabled
         from = Self.date(schedule.awakeFrom)
         to = Self.date(schedule.awakeTo)
+        weekdays = schedule.weekdays
     }
 
     private static func date(_ time: ClockTime) -> Date {

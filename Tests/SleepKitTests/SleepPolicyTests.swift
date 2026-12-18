@@ -41,6 +41,58 @@ final class SleepPolicyTests: XCTestCase {
         XCTAssertFalse(SleepPolicy.shouldKeepAwake(manualSleep, at: at(8, 59), leadMinutes: 1, calendar: calendar))
     }
 
+    private func days(_ count: Int, after date: Date) -> Date {
+        calendar.date(byAdding: .day, value: count, to: date)!
+    }
+
+    // 2026-10-30 is a Friday.
+    func testWorkdaysOnly() {
+        var workdays = day
+        workdays.weekdays = SleepSchedule.workdays
+        XCTAssertTrue(SleepPolicy.isInsideWindow(workdays, at: at(12), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(workdays, at: at(12, day: 31), calendar: calendar))
+        // Friday evening: next flip is Monday morning, not Saturday.
+        XCTAssertEqual(SleepPolicy.nextBoundary(workdays, after: at(22), calendar: calendar), days(3, after: at(9)))
+        XCTAssertEqual(SleepPolicy.wakeDays(workdays), "MTWRF")
+    }
+
+    func testNightWindowBelongsToItsStartDay() {
+        var friday = night
+        friday.weekdays = [6]
+        XCTAssertTrue(SleepPolicy.isInsideWindow(friday, at: at(23), calendar: calendar))
+        XCTAssertTrue(SleepPolicy.isInsideWindow(friday, at: at(5, day: 31), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(friday, at: at(23, day: 31), calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(friday, at: at(5), calendar: calendar))
+    }
+
+    func testMidnightStartWakesTheDayBefore() {
+        var monday = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 0, minute: 0), awakeTo: ClockTime(hour: 6, minute: 0))
+        monday.weekdays = [2]
+        XCTAssertEqual(SleepPolicy.wakeDays(monday), "U")
+        // Sunday 2026-11-01 23:59 is inside thanks to the lead; Friday 23:59 is not.
+        XCTAssertTrue(SleepPolicy.isInsideWindow(monday, at: days(2, after: at(23, 59)), leadMinutes: 1, calendar: calendar))
+        XCTAssertFalse(SleepPolicy.isInsideWindow(monday, at: at(23, 59), leadMinutes: 1, calendar: calendar))
+    }
+
+    func testNoDaysNeverWakes() {
+        var none = day
+        none.weekdays = []
+        XCTAssertFalse(SleepPolicy.isInsideWindow(none, at: at(12), calendar: calendar))
+        XCTAssertNil(SleepPolicy.nextBoundary(none, after: at(12), calendar: calendar))
+        XCTAssertNil(SleepPolicy.wakeDays(none))
+    }
+
+    func testAlwaysAwakeHasNoBoundary() {
+        let always = SleepSchedule(enabled: true, awakeFrom: ClockTime(hour: 9, minute: 0), awakeTo: ClockTime(hour: 9, minute: 0))
+        XCTAssertNil(SleepPolicy.nextBoundary(always, after: at(12), calendar: calendar))
+    }
+
+    func testOldConfigWithoutWeekdaysMeansEveryDay() throws {
+        let json = #"{"enabled": true, "awakeFrom": {"hour": 9, "minute": 0}, "awakeTo": {"hour": 21, "minute": 0}}"#
+        let schedule = try JSONDecoder().decode(SleepSchedule.self, from: Data(json.utf8))
+        XCTAssertEqual(schedule, day)
+    }
+
     func testDisabledScheduleSleepsNormally() {
         var schedule = day
         schedule.enabled = false

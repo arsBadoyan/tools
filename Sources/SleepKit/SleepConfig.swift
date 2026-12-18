@@ -27,20 +27,47 @@ public struct ClockTime: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Daily window in which the Mac must stay awake even with the lid closed.
-/// Outside the window it sleeps as usual. `from > to` means the window crosses midnight.
+/// Window in which the Mac must stay awake even with the lid closed, on the chosen days.
+/// Outside the window it sleeps as usual. `from > to` means the window crosses midnight;
+/// such a window belongs to the day it starts on (Fri 22:00–06:00 runs into Saturday morning).
 public struct SleepSchedule: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var awakeFrom: ClockTime
     public var awakeTo: ClockTime
+    /// Days the window starts on, as `Calendar` weekdays: 1 = Sunday … 7 = Saturday.
+    public var weekdays: Set<Int>
+
+    public static let everyDay: Set<Int> = Set(1...7)
+    public static let workdays: Set<Int> = Set(2...6)
 
     public init(enabled: Bool = false,
                 awakeFrom: ClockTime = ClockTime(hour: 9, minute: 0),
-                awakeTo: ClockTime = ClockTime(hour: 21, minute: 0)) {
+                awakeTo: ClockTime = ClockTime(hour: 21, minute: 0),
+                weekdays: Set<Int> = SleepSchedule.everyDay) {
         self.enabled = enabled
         self.awakeFrom = awakeFrom
         self.awakeTo = awakeTo
+        self.weekdays = weekdays.filter { (1...7).contains($0) }
     }
+
+    /// Configs written before `weekdays` existed mean every day.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(enabled: try container.decode(Bool.self, forKey: .enabled),
+                  awakeFrom: try container.decode(ClockTime.self, forKey: .awakeFrom),
+                  awakeTo: try container.decode(ClockTime.self, forKey: .awakeTo),
+                  weekdays: try container.decodeIfPresent(Set<Int>.self, forKey: .weekdays) ?? SleepSchedule.everyDay)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(enabled, forKey: .enabled)
+        try container.encode(awakeFrom, forKey: .awakeFrom)
+        try container.encode(awakeTo, forKey: .awakeTo)
+        try container.encode(weekdays.sorted(), forKey: .weekdays)
+    }
+
+    private enum CodingKeys: String, CodingKey { case enabled, awakeFrom, awakeTo, weekdays }
 }
 
 /// A manual choice that wins over the schedule until `until`; `nil` means until changed again.

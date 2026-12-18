@@ -20,23 +20,45 @@ public enum SleepPolicy {
         let parts = calendar.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let day = 24 * 60
-        if schedule.awakeFrom == schedule.awakeTo { return true }
-        let from = (schedule.awakeFrom.minuteOfDay - leadMinutes % day + day) % day
-        let to = schedule.awakeTo.minuteOfDay
-        if from == to { return true }
-        if from < to { return minute >= from && minute < to }
-        return minute >= from || minute < to
+        let from = schedule.awakeFrom.minuteOfDay
+        // Equal ends mean a full day from `from`; with every day chosen that is always awake.
+        let length = (schedule.awakeTo.minuteOfDay - from + day - 1) % day + 1
+        let lead = leadMinutes % day
+        // The window that started yesterday may still run; a lead may open tomorrow's before midnight.
+        for offset in -1...1 {
+            let start = offset * day + from - lead
+            let end = offset * day + from + length
+            guard minute >= start, minute < end,
+                  let date = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+            if schedule.weekdays.contains(calendar.component(.weekday, from: date)) { return true }
+        }
+        return false
     }
 
-    /// The next moment the schedule flips between awake and asleep, or nil without a schedule.
+    /// The next moment the schedule flips between awake and asleep, or nil when it never does.
     public static func nextBoundary(_ schedule: SleepSchedule, after now: Date, calendar: Calendar = .current) -> Date? {
-        guard schedule.enabled, schedule.awakeFrom != schedule.awakeTo else { return nil }
-        return [schedule.awakeFrom, schedule.awakeTo]
-            .compactMap { time in
-                calendar.nextDate(after: now, matching: DateComponents(hour: time.hour, minute: time.minute, second: 0),
-                                  matchingPolicy: .nextTime)
+        guard schedule.enabled else { return nil }
+        let current = isInsideWindow(schedule, at: now, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        // The state only changes at a window start or end, so the first one with the other state is the flip.
+        let candidates = (0...8).flatMap { offset -> [Date] in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return [] }
+            return [schedule.awakeFrom, schedule.awakeTo].compactMap { time in
+                calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day)
             }
-            .min()
+        }
+        return candidates.filter { $0 > now }.sorted()
+            .first { isInsideWindow(schedule, at: $0, calendar: calendar) != current }
+    }
+
+    /// `pmset repeat` days for a wake `leadMinutes` before each window: M T W R F S U, shifted
+    /// one day back when the lead crosses midnight. Nil when no day is chosen.
+    public static func wakeDays(_ schedule: SleepSchedule, leadMinutes: Int = wakeLeadMinutes) -> String? {
+        let letters: [Int: Character] = [2: "M", 3: "T", 4: "W", 5: "R", 6: "F", 7: "S", 1: "U"]
+        let shift = schedule.awakeFrom.minuteOfDay < leadMinutes ? 1 : 0
+        let days = Set(schedule.weekdays.map { ($0 - 1 - shift + 7) % 7 + 1 })
+        let result = String([2, 3, 4, 5, 6, 7, 1].filter(days.contains).compactMap { letters[$0] })
+        return result.isEmpty ? nil : result
     }
 
     /// Manual toggle: keeps the choice until the schedule's next flip, or indefinitely without a schedule.

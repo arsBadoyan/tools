@@ -35,7 +35,8 @@ enum Helper {
             logger.log("\(reason, privacy: .public): disablesleep \(keepAwake ? 1 : 0) → status \(result.status)")
             if wasDisabled == true, !keepAwake, result.status == 0 { sleepIfLidClosed() }
         }
-        applyWakeEvent(config.schedule.enabled ? config.schedule.awakeFrom.minuteBefore.label : nil)
+        let schedule = config.schedule
+        applyWakeEvent(schedule.enabled ? SleepPolicy.wakeDays(schedule).map { "\($0) \(schedule.awakeFrom.minuteBefore.label)" } : nil)
     }
 
     /// Clearing `disablesleep` with the lid already closed does not sleep the Mac by itself:
@@ -56,13 +57,15 @@ enum Helper {
         return (value as? Bool) ?? false
     }
 
-    /// Wakes the Mac one minute before the awake window starts.
+    /// Wakes the Mac one minute before the awake window starts. `wanted` is "DAYS HH:MM", e.g. "MTWRF 08:59".
     static func applyWakeEvent(_ wanted: String?) {
         let applied = (try? String(contentsOf: stateURL, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard wanted != applied else { return }
         if let wanted {
-            let result = PowerSettings.run(["repeat", "wake", "MTWRFSU", "\(wanted):00"])
+            let parts = wanted.split(separator: " ").map(String.init)
+            guard parts.count == 2 else { return }
+            let result = PowerSettings.run(["repeat", "wake", parts[0], "\(parts[1]):00"])
             logger.log("repeat wake \(wanted, privacy: .public) → status \(result.status)")
             guard result.status == 0 else { return }
             try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
